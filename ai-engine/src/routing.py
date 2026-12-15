@@ -15,6 +15,15 @@ Provider selection is controlled entirely by environment variables:
 
 The router never imports provider-specific engine classes; it only operates on
 SegmentationProvider instances registered in the ProviderRegistry it receives.
+
+Input-QC gate (src/input_qc.py), controlled by SEGMENTATION_INPUT_QC:
+  warn    (default) — run intake QC before AI providers; log failures and
+                      attach them to the result warnings, but do not block.
+  enforce           — intake-QC failure routes directly to MANUAL with the
+                      failed checks named; AI output failing sanity checks
+                      is discarded in favour of MANUAL.
+  off               — skip QC entirely.
+MANUAL routing is never gated: manual review is the safe destination.
 """
 from __future__ import annotations
 
@@ -90,6 +99,34 @@ class SegmentationRouter:
         # Should never reach here because MANUAL is always healthy.
         raise RuntimeError("No segmentation provider available — MANUAL provider must always be registered")
 
+    def _input_qc(self, file_path: str, jaw_type: str):
+        """Run intake QC; returns a QcReport or None if QC could not run.
+
+        QC failures to load/parse never block segmentation in warn mode;
+        in enforce mode an unloadable mesh is itself a QC failure.
+        """
+        mode = os.getenv("SEGMENTATION_INPUT_QC", "warn").lower().strip()
+        if mode == "off":
+            return None, mode
+        try:
+            from src.input_qc import intake_qc, load_mesh_arrays
+
+            vertices, faces = load_mesh_arrays(file_path)
+            return intake_qc(vertices, faces, jaw_type), mode
+        except Exception as exc:  # noqa: BLE001 — gate must not crash routing
+            logger.warning("Input-QC could not run for %s: %s", file_path, exc)
+            return None, mode
+
+    def _manual_result(self, file_path: str, jaw_type: str,
+                       warnings: List[str]) -> Optional[SegmentationResult]:
+        provider = self._registry.get("MANUAL")
+        if provider is None:
+            return None
+        result = provider.segment(file_path, jaw_type)
+        result.warnings.extend(warnings)
+        result.requires_manual_review = True
+        return result
+
     def route(
         self,
         file_path: str,
@@ -104,6 +141,22 @@ class SegmentationRouter:
         """
         plan = self._build_route_plan(provider_override)
         last_error: Optional[Exception] = None
+        qc_warnings: List[str] = []
+
+        if plan != ["MANUAL"]:
+            qc_report, qc_mode = self._input_qc(file_path, jaw_type)
+            if qc_report is not None and qc_report.route == "manual":
+                qc_warnings = [
+                    f"Input-QC gate: {reason}" for reason in qc_report.reasons
+                ]
+                logger.warning(
+                    "Input-QC gate failed for %s (mode=%s): %s",
+                    file_path, qc_mode, qc_report.reasons,
+                )
+                if qc_mode == "enforce":
+                    manual = self._manual_result(file_path, jaw_type, qc_warnings)
+                    if manual is not None:
+                        return manual
 
         for name in plan:
             provider = self._registry.get(name)
@@ -124,6 +177,38 @@ class SegmentationRouter:
                         f"Primary segmentation engine was unavailable; "
                         f"result produced by {name}."
                     )
+                result.warnings.extend(qc_warnings)
+                # Output sanity gate for AI proposals with vertex labels.
+                if name != "MANUAL" and result.vertex_labels:
+                    qc_mode = os.getenv(
+                        "SEGMENTATION_INPUT_QC", "warn").lower().strip()
+                    if qc_mode != "off":
+                        try:
+                            from src.input_qc import output_qc
+
+                            out_report = output_qc(
+                                result.vertex_labels, jaw_type,
+                                instances=result.vertex_instances or None)
+                            if out_report.route == "manual":
+                                reasons = [
+                                    f"Output-QC gate: {r}"
+                                    for r in out_report.reasons
+                                ]
+                                logger.warning(
+                                    "Output-QC gate failed for %s "
+                                    "(mode=%s): %s",
+                                    file_path, qc_mode, out_report.reasons)
+                                if qc_mode == "enforce":
+                                    manual = self._manual_result(
+                                        file_path, jaw_type, reasons)
+                                    if manual is not None:
+                                        return manual
+                                result.warnings.extend(reasons)
+                                result.requires_manual_review = True
+                        except Exception as exc:  # noqa: BLE001
+                            logger.warning(
+                                "Output-QC could not run for %s: %s",
+                                file_path, exc)
                 return result
             except Exception as exc:
                 logger.error("Provider %s raised during segmentation: %s", name, exc)

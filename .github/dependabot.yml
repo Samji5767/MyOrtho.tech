@@ -1,0 +1,120 @@
+# Dependabot version updates for MyOrtho.tech (tracker #6).
+#
+# This file only takes effect once Dependabot is enabled in repo settings
+# (Settings -> Code security -> Dependabot version updates; repo admin).
+# Security updates / alerts are separate toggles in the same place and
+# should also be enabled — see docs/ci-quality-gates.md.
+#
+# Scope notes:
+# - frontend/backend npm, ai-engine pip, GitHub Actions (incl. the
+#   SHA-pinned actions in ci.yml), and the three shipped Dockerfiles.
+# - NOT covered, deliberately: tgn-service/ and meshsegnet-service/
+#   (legacy pinned Python stacks; automated bumps there would be
+#   unreviewable noise until those services are modernised) and export/
+#   (a snapshot copy, not a shipped service). See docs "Known gaps".
+# - Minor/patch updates are grouped to keep PR volume reviewable; major
+#   updates arrive as individual PRs. Every Dependabot PR must pass the
+#   same required CI checks as a human PR — do not auto-merge them.
+
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:30"
+      timezone: "Asia/Dubai"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(ci)"
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: "npm"
+    directory: "/frontend"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:30"
+      timezone: "Asia/Dubai"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+      include: "scope"
+    groups:
+      frontend-minor-patch:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "npm"
+    directory: "/backend"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:30"
+      timezone: "Asia/Dubai"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+      include: "scope"
+    groups:
+      backend-minor-patch:
+        update-types: ["minor", "patch"]
+
+  # ai-engine requirements are unpinned (>=); Dependabot will propose
+  # raising the lower bounds. Pinning/locking requirements (follow-up in
+  # docs/ci-quality-gates.md) will make these updates exact.
+  - package-ecosystem: "pip"
+    directory: "/ai-engine"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:30"
+      timezone: "Asia/Dubai"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+      include: "scope"
+    groups:
+      ai-engine-minor-patch:
+        update-types: ["minor", "patch"]
+
+  # Base-image updates for the shipped services (node:22-alpine,
+  # python:3.10-slim — the latter is EOL and needs a manual major bump;
+  # Dependabot will surface it).
+  - package-ecosystem: "docker"
+    directory: "/frontend"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:30"
+      timezone: "Asia/Dubai"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "chore(docker)"
+      include: "scope"
+
+  - package-ecosystem: "docker"
+    directory: "/backend"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:30"
+      timezone: "Asia/Dubai"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "chore(docker)"
+      include: "scope"
+
+  - package-ecosystem: "docker"
+    directory: "/ai-engine"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:30"
+      timezone: "Asia/Dubai"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "chore(docker)"
+      include: "scope"

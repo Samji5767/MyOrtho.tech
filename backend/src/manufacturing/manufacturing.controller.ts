@@ -56,6 +56,7 @@ export class ManufacturingController {
   }
 
   @Patch(':id/status')
+  @RequirePermission('manufacturing:write')
   updateStatus(
     @Req() req: Request,
     @Param('id') id: string,
@@ -68,6 +69,7 @@ export class ManufacturingController {
   /** Re-queue a failed job. Connector state must be resolved first. */
   @Post(':id/retry')
   @HttpCode(HttpStatus.ACCEPTED)
+  @RequirePermission('manufacturing:write')
   retryJob(@Req() req: Request, @Param('id') id: string) {
     const user = auth(req);
     return this.service.retryJob(id, user.orgId!, user.email);
@@ -76,6 +78,7 @@ export class ManufacturingController {
   /** Cancel an in-progress or queued job. */
   @Post(':id/cancel')
   @HttpCode(HttpStatus.OK)
+  @RequirePermission('manufacturing:write')
   cancelJob(@Req() req: Request, @Param('id') id: string, @Body() dto: CancelJobDto) {
     const user = auth(req);
     return this.service.cancelJob(id, user.orgId!, dto, user.email);

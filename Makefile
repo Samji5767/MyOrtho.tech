@@ -47,9 +47,10 @@ health: ## Check that every service is responding
 	@bash scripts/health-check.sh
 
 .PHONY: lint
-lint: ## Lint frontend and backend
+lint: ## Lint frontend; typecheck frontend and backend (backend has no ESLint yet)
 	cd frontend && npm run lint
-	cd backend && npm run build --dry-run || true
+	cd frontend && npm run typecheck
+	cd backend && npm run typecheck
 
 .PHONY: build
 build: ## Build all service images without starting them
